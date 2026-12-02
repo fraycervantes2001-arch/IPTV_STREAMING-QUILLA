@@ -1,4 +1,4 @@
-const CACHE = "quilla-v2";
+const CACHE = "quilla-v13";
 
 /* Rutas relativas al scope del service worker: funcionan tanto si la app
    vive en la raíz del dominio como si vive en una subcarpeta. */
@@ -7,8 +7,10 @@ const FILES = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./devices.js",
+  "./pairing.js",
   "./manifest.json",
-  "./quilla.png",
+  "./quilla.webp",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png"

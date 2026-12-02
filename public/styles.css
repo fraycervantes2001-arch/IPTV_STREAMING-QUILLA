@@ -809,3 +809,171 @@ max-width:
 }
 
 }
+.device-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin-bottom:1rem}
+.device-actions [hidden]{display:none}
+.tv-mode :focus-visible{outline:3px solid #72f0ff;outline-offset:3px}
+.tv-mode .device-actions button,.tv-mode .icon-btn,.tv-mode .tab{min-height:48px}
+@media(min-width:1000px){
+  .tv-mode .channel-card__name{font-size:1rem;line-height:1.4}
+  .tv-mode .channel-card__fav{min-width:42px;min-height:42px}
+}
+
+.sidebar__primary{gap:.45rem}
+.sidebar__primary .sidebar__type{border:1px solid transparent;border-radius:.7rem}
+.sidebar__primary .sidebar__type.is-active{border-color:#7550d6;background:#20173d;color:#f1ecff}
+.tv-mode :focus{outline:3px solid #72f0ff;outline-offset:2px}
+.tv-mode .sidebar__type,.tv-mode .sidebar__cat{min-height:48px;font-size:1rem}
+.tv-mode .channel-card{scroll-margin:12px}
+@media (min-width:850px){
+  .tv-mode .app-body{flex-direction:row}
+  .tv-mode .sidebar{width:clamp(190px,19vw,285px);flex-shrink:0}
+  .tv-mode .sidebar__section{flex-direction:column}
+  .tv-mode .channel-grid{grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr))}
+}
+@media (max-width:600px){
+  body:not(.tv-mode) .sidebar__primary{
+    position:fixed;z-index:5;inset:auto 0 0;display:flex;flex-wrap:nowrap;overflow-x:auto;
+    padding:.5rem .65rem calc(.5rem + env(safe-area-inset-bottom));background:#100b20;border-top:1px solid #392761
+  }
+  body:not(.tv-mode) .sidebar__primary .sidebar__type{white-space:nowrap;min-height:44px;flex:none}
+  body:not(.tv-mode) .screen--app .content{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  body:not(.tv-mode) .channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.player-episodes{display:grid;gap:.55rem;padding:.65rem .85rem;background:#100c20;border-top:1px solid #392761}
+.player-episodes [hidden],.player-episodes[hidden]{display:none}
+.player-next{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+.player-next p{margin:.2rem 0;color:#d6c9ff;overflow-wrap:anywhere}
+.player-episodes button{padding:.55rem .8rem;border:1px solid #6b51b0;border-radius:.65rem;background:#241940;color:#fff;text-align:left;cursor:pointer}
+.player-next button{background:#5937bd}
+.player-episode-list{display:grid;gap:.35rem;max-height:min(26vh,220px);overflow:auto}
+.player-episode-list button[aria-current="true"]{border-color:#72f0ff}
+.tv-mode .player-episodes button{min-height:44px}
+
+.connection-test{width:100%;min-height:44px;border:1px solid #664aa3;border-radius:.65rem}
+.connection-status{margin:0;padding:.65rem .8rem;border-radius:.65rem;background:#19122e;color:#eee7ff;overflow-wrap:anywhere}
+.connection-status[hidden]{display:none}
+.channel-card__resume{display:block;color:#d7c7ee;font-size:.82rem;line-height:1.35}
+
+.app-settings{padding:.55rem 1rem;border-bottom:1px solid #392761;background:#110c20}
+.app-settings summary{cursor:pointer;width:fit-content;color:#eee6ff;padding:.35rem .55rem}
+.app-settings__options{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem 1.2rem;padding:.55rem}
+.pair-panel{text-align:center;padding:.75rem;margin:.6rem auto;max-width:32rem}
+.pair-panel img{display:block;width:min(17rem,100%);margin:.75rem auto;background:#fff;border-radius:.5rem}
+.pair-panel [hidden],.pair-panel[hidden]{display:none}
+.app-settings__options select,.player-controls button,.player-controls select{color:#fff;background:#251a42;border:1px solid #7050b2;border-radius:.65rem;padding:.55rem .75rem}
+.player-controls{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;padding:.5rem;background:#110c20}
+.player-quick-panel[hidden],.player-controls [hidden],.player-shell__status [hidden]{display:none}
+.player-quick-panel{border-top:1px solid var(--line)}
+.player-controls label{display:flex;align-items:center;gap:.4rem;max-width:100%}
+.player-controls select{min-height:42px;min-width:0;max-width:min(18rem,45vw)}
+.player-controls select:focus-visible,.player-controls button:focus-visible{outline:2px solid #c9aaff;outline-offset:2px}
+.player-shell__status{text-align:center;padding:1rem}
+.player-controls button{cursor:pointer;min-height:42px}
+.tv-mode .app-settings summary,.tv-mode .player-controls button{min-height:44px}
+
+/* Biblioteca, conexión y reproductor */
+:root {
+  --bg: #0a0d15;
+  --bg-elev: #121827;
+  --bg-elev-2: #182136;
+  --line: #29344b;
+  --ink: #f4f6ff;
+  --ink-dim: #b8c3db;
+  --ink-faint: #98a6c0;
+  --grad-brand: linear-gradient(110deg, #d0b7ff, #a3dffa);
+  --shadow-glow: 0 24px 70px #03050c99;
+}
+.bg-glow { opacity: .11; }
+.skyline-strip { display: none; }
+.login-card {
+  max-width: 470px;
+  padding: clamp(20px, 5vw, 36px);
+  background: linear-gradient(150deg, #192137, var(--bg-elev) 55%);
+}
+.login-card::before { display: none; }
+.connection-heading { text-align: center; margin: 0 0 18px; }
+.connection-heading h1 { margin: 0; font-size: clamp(1.45rem, 4vw, 1.85rem); }
+.connection-heading p { color: var(--ink-dim); margin: 6px 0 0; font-size: .875rem; }
+.tabs { border-radius: 12px; padding: 5px; }
+.tabs .tab { border-radius: 8px; min-height: 44px; }
+.field input { min-height: 44px; min-width: 0; }
+#pair-tv { display: block; margin-inline: auto; min-height: 44px; }
+.topbar, .sidebar, .app-settings { background: #0f1522; border-color: var(--line); }
+.topbar__title { letter-spacing: .04em; }
+.sidebar__primary .sidebar__type.is-active {
+  background: #25264b;
+  border-color: #7369b7;
+  color: #f4efff;
+}
+.content { background: radial-gradient(ellipse at top left, #18243b, transparent 34rem), var(--bg); }
+.content__header {
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding-block: .4rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.content__header h2 { font: 700 clamp(1.25rem, 2.6vw, 2rem)/1.2 var(--font-body); }
+.content__count { color: var(--ink-dim); }
+.channel-card {
+  padding-block: 18px 22px;
+  background: linear-gradient(155deg, #1b2439, #111827 72%);
+}
+.channel-card:hover, .channel-card:focus-within { border-color: #8e82dc; box-shadow: 0 8px 20px #03050c66; }
+.channel-card__logo-wrap { background: #0c1220; }
+.channel-card__fav { color: var(--ink-dim); }
+.player-shell { background: var(--bg-elev); }
+.player-shell__header, .player-controls, .player-episodes { background: #131b2c; border-color: var(--line); }
+.player-shell__title { overflow-wrap: anywhere; min-width: 0; }
+.player-controls button, .player-controls select, .player-episodes button {
+  background: #202c43;
+  border-color: #495b7a;
+}
+#player-quick-toggle, #player-next-play, #player-retry {
+  color: #101624;
+  background: var(--grad-brand);
+  border-color: transparent;
+  font-weight: 700;
+}
+#player-quick-toggle[aria-expanded="true"] { background: #cfc4ff; }
+.player-quick-panel { justify-content: flex-start; padding: .8rem clamp(.7rem, 2.5vw, 1.3rem); }
+.player-quick-panel label { font-size: .875rem; color: var(--ink-dim); flex-wrap: wrap; }
+.player-quick-panel select { max-width: min(20rem, 66vw); }
+.tv-mode .channel-card:focus-visible { background: #263653; }
+@media (max-width: 600px) {
+  body:not(.tv-mode) .sidebar__primary { background: #0f1522; border-color: var(--line); }
+  .content__header { padding-block: .25rem .75rem; }
+  .channel-card { padding-inline: 8px; }
+  .player-controls button { flex: 1 1 auto; }
+  .player-quick-panel label { flex-basis: 100%; justify-content: space-between; }
+}
+
+.field__pw-wrap input { padding-right: 5.5rem; }
+.pw-toggle { color: var(--ink-dim); font-size: .85rem; min-height: 42px; }
+.parental-form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .65rem; }
+.parental-form p { flex-basis: 100%; color: var(--ink-dim); margin: 0; font-size: .85rem; }
+.parental-form input { width: 8rem; }
+.parental-form input, .parental-form button, .player-cinema {
+  background: #202c43; color: var(--ink); border: 1px solid #495b7a;
+  border-radius: .6rem; padding: .5rem .7rem; min-height: 42px;
+}
+.player-shell { max-height: 100%; overflow: auto; }
+.player-shell__header { gap: .65rem; }
+.player-shell__title { flex: 1; }
+.player-cinema, .parental-form button, .player-key-help summary { cursor: pointer; }
+.is-cinema .player-shell { max-width: 100%; }
+.is-cinema .player-shell__video-wrap { max-height: 75vh; }
+.player-key-help { flex-basis: 100%; color: var(--ink-dim); font-size: .85rem; }
+.player-key-help p { margin-bottom: 0; }
+.tv-mode .player-key-help { display: none; }
+@media (min-width: 900px) {
+  .with-channel-guide .player-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 26%); }
+  .with-channel-guide .player-shell__header { grid-column: 1 / -1; }
+  .with-channel-guide .player-quick-panel { grid-column: 2; grid-row: 2 / span 3; align-content: start; border-left: 1px solid var(--line); }
+  .with-channel-guide .player-quick-panel label { flex-basis: 100%; }
+  .with-channel-guide .player-quick-panel select { width: 100%; max-width: 100%; }
+}
+
+.channel-card { color: var(--ink); }

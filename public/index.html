@@ -7,7 +7,7 @@
   <title>IPTV Quilla Streaming</title>
 
   <!-- Icono de pestaña / favicon -->
-  <link rel="icon" href="quilla.png">
+  <link rel="icon" href="quilla.webp">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 
@@ -44,9 +44,28 @@
   <main id="screen-login" class="screen screen--login">
     <div class="login-card">
       <div class="brand">
-        <img src="quilla.png" alt="IPTV Quilla Streaming" class="brand__logo">
+        <img src="quilla.webp" alt="IPTV Quilla Streaming" class="brand__logo">
       </div>
 
+      <div class="connection-heading">
+        <h1>Abre tu biblioteca</h1>
+        <p>Conecta tu cuenta Xtream o abre una lista M3U.</p>
+      </div>
+
+      <div class="device-actions">
+        <button type="button" class="tab" id="install-app" hidden>Instalar aplicación</button>
+        <button type="button" class="tab" id="tv-mode" aria-pressed="false">Modo TV</button>
+      </div>
+      <section class="pair-panel" id="pair-phone-login" hidden>
+        <p>Abre tu conexión guardada para enviarla a la TV. Si ya la tienes abierta en otra pestaña, confirma el envío allí.</p>
+      </section>
+      <button type="button" class="tab" id="pair-tv">Vincular con el celular</button>
+      <section class="pair-panel" id="pair-tv-panel" hidden>
+        <p id="pair-tv-status" role="status"></p>
+        <img id="pair-qr" alt="Código QR para vincular este televisor" hidden>
+        <button type="button" class="tab" id="pair-confirm" hidden>Abrir conexión en esta TV</button>
+        <button type="button" class="tab" id="pair-cancel">Cerrar vinculación</button>
+      </section>
       <div class="tabs" role="tablist" aria-label="Tipo de conexión">
         <button class="tab is-active" id="tab-xtream" role="tab" aria-selected="true" data-target="form-xtream">Xtream
           Codes</button>
@@ -57,7 +76,7 @@
       <form id="form-xtream" class="login-form is-active" autocomplete="off">
         <label class="field">
           <span class="field__label">URL del servidor</span>
-          <input type="text" id="xt-url" placeholder="http://servidor.com:8080" required>
+          <input type="text" id="xt-url" placeholder="https://servidor.example:443" required>
         </label>
         <label class="field">
           <span class="field__label">Usuario</span>
@@ -67,7 +86,7 @@
           <span class="field__label">Contraseña</span>
           <div class="field__pw-wrap">
             <input type="password" id="xt-pass" placeholder="••••••••" required autocomplete="current-password">
-            <button type="button" class="pw-toggle" data-for="xt-pass" aria-label="Mostrar contraseña">👁</button>
+            <button type="button" class="pw-toggle" data-for="xt-pass" aria-controls="xt-pass">Mostrar</button>
           </div>
         </label>
         <label class="field">
@@ -82,6 +101,8 @@
           <span class="btn-primary__label">Conectar</span>
           <span class="btn-primary__spinner" hidden></span>
         </button>
+        <button type="button" class="tab connection-test" id="xt-test">Probar conexión</button>
+        <p class="connection-status" id="xt-test-status" role="status" hidden></p>
         <p class="form-error" id="xt-error" role="alert" hidden></p>
       </form>
 
@@ -117,6 +138,8 @@
           <span class="btn-primary__label">Cargar lista</span>
           <span class="btn-primary__spinner" hidden></span>
         </button>
+        <button type="button" class="tab connection-test" id="m3u-test">Probar conexión</button>
+        <p class="connection-status" id="m3u-test-status" role="status" hidden></p>
         <p class="form-error" id="m3u-error" role="alert" hidden></p>
       </form>
 
@@ -132,12 +155,12 @@
 
     <header class="topbar">
       <div class="topbar__brand">
-        <img src="quilla.png" alt="" class="topbar__logo">
+        <img src="quilla.webp" alt="" class="topbar__logo">
         <span class="topbar__title">IPTV QUILLA <em>STREAMING</em></span>
       </div>
 
       <div class="topbar__search">
-        <input type="search" id="search-input" placeholder="Buscar canal o película...">
+        <input type="search" id="search-input" placeholder="Buscar en la biblioteca" aria-label="Buscar en la biblioteca">
       </div>
 
       <div class="topbar__actions">
@@ -151,13 +174,36 @@
       </div>
     </header>
 
+    <section class="pair-panel" id="pair-phone-panel" hidden>
+      <button type="button" class="tab" id="pair-send" disabled>Enviar mi conexión a la TV</button>
+      <p id="pair-phone-status" role="status"></p>
+    </section>
+    <details class="app-settings">
+      <summary>Configuración</summary>
+      <div class="app-settings__options">
+        <label>Modo TV <select id="settings-tv">
+          <option value="auto">Automático</option><option value="on">Activado</option><option value="off">Desactivado</option>
+        </select></label>
+        <label><input type="checkbox" id="settings-autoplay"> Reproducir automáticamente el siguiente episodio</label>
+        <label>Salto en películas y series <select id="settings-skip">
+          <option value="10">10 segundos</option><option value="30">30 segundos</option>
+        </select></label>
+      </div>
+      <form id="parental-form" class="parental-form">
+        <label for="parental-pin">PIN de control parental</label>
+        <input id="parental-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="off" aria-describedby="parental-state">
+        <button type="submit" id="parental-action">Activar bloqueo</button>
+        <p id="parental-state" role="status">Usa de 4 a 8 dígitos para ocultar contenido marcado como adulto.</p>
+      </form>
+    </details>
     <div class="app-body">
       <nav class="sidebar" id="sidebar" aria-label="Categorías">
-        <div class="sidebar__section">
+        <div class="sidebar__section sidebar__primary">
           <button class="sidebar__type is-active" data-type="live">📡 Canales en vivo</button>
           <button class="sidebar__type" data-type="movie">🎬 Películas</button>
           <button class="sidebar__type" data-type="series">📺 Series</button>
           <button class="sidebar__type" data-type="continue">⏯ Continuar viendo</button>
+          <button class="sidebar__type" data-type="recent">Vistos recientemente</button>
           <button class="sidebar__type" data-type="favorites">⭐ Favoritos</button>
         </div>
         <div class="sidebar__divider"></div>
@@ -186,7 +232,7 @@
     </div>
 
     <!-- Modal de detalle de serie: temporadas y episodios -->
-    <div class="series-modal-overlay" id="series-modal-overlay" hidden>
+    <div class="series-modal-overlay" id="series-modal-overlay" role="dialog" aria-modal="true" aria-label="Detalles de la serie" hidden>
       <div class="series-modal">
         <button class="series-modal__close" id="series-modal-close" aria-label="Cerrar">✕</button>
 
@@ -221,17 +267,18 @@
     </div>
 
     <!-- Reproductor -->
-    <div class="player-overlay" id="player-overlay" hidden>
+    <div class="player-overlay" id="player-overlay" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="player-title" hidden>
       <div class="player-shell">
         <div class="player-shell__header">
           <span class="player-shell__title" id="player-title">—</span>
+          <button type="button" class="player-cinema" id="player-cinema" aria-pressed="false">Modo cine</button>
           <button class="player-shell__close" id="player-close" aria-label="Cerrar reproductor">✕</button>
         </div>
         <div class="player-shell__video-wrap">
           <video id="video-player" controls playsinline></video>
           <div class="player-shell__status" id="player-status" hidden>
             <div class="spinner"></div>
-            <span id="player-status-text">Conectando con el canal...</span>
+            <span id="player-status-text" role="status">Conectando con el canal...</span>
           </div>
           <div class="player-shell__audio-warning" id="player-audio-warning" hidden>
             <span class="player-shell__audio-warning-icon">🔇</span>
@@ -249,6 +296,35 @@
               aria-label="Cerrar aviso">✕</button>
           </div>
         </div>
+        <div class="player-controls" aria-label="Controles de reproducción">
+          <button type="button" id="player-channel-prev" hidden>Canal anterior</button>
+          <button type="button" id="player-quick-toggle" aria-expanded="false" aria-controls="player-quick-panel">Controles</button>
+          <button type="button" id="player-channel-next" hidden>Canal siguiente</button>
+          <button type="button" id="player-retry" hidden>Reintentar</button>
+        </div>
+        <div id="player-quick-panel" class="player-controls player-quick-panel" hidden>
+          <label id="player-channel-picker" hidden>Canales de esta categoría <select id="player-channel-list"></select></label>
+          <button type="button" id="player-channel-play" hidden>Ver canal</button>
+          <button type="button" id="player-channel-last" hidden>Último canal</button>
+          <button type="button" id="player-backward" hidden>Retroceder 10 s</button>
+          <button type="button" id="player-play-pause">Pausar</button>
+          <button type="button" id="player-forward" hidden>Avanzar 10 s</button>
+          <label hidden>Audio <select id="player-audio"></select></label>
+          <label hidden>Subtítulos <select id="player-subtitles"></select></label>
+          <details class="player-key-help">
+            <summary>Atajos de teclado</summary>
+            <p>Espacio: reproducir o pausar. ← / →: retroceder o avanzar. C: modo cine. Esc: cerrar el menú o salir del reproductor.</p>
+          </details>
+        </div>
+        <section id="player-episodes" class="player-episodes" aria-label="Episodios de la serie" hidden>
+          <div id="player-next" class="player-next" hidden>
+            <div><strong>Siguiente episodio</strong><p id="player-next-title"></p></div>
+            <button type="button" id="player-next-play">Ver ahora</button>
+            <button type="button" id="player-next-cancel" hidden>Cancelar reproducción automática</button>
+          </div>
+          <button type="button" id="player-episode-toggle" aria-expanded="false" aria-controls="player-episode-list">Ver episodios</button>
+          <div id="player-episode-list" class="player-episode-list" hidden></div>
+        </section>
         <div class="player-shell__volume-boost" id="volume-boost-row">
           <span class="player-shell__volume-icon">🔊</span>
           <span class="player-shell__volume-label">Volumen extra</span>
@@ -262,6 +338,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
   <script src="app.js"></script>
+  <script src="devices.js"></script>
+  <script src="pairing.js"></script>
 </body>
 
 </html>

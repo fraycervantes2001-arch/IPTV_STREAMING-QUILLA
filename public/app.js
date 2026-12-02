@@ -154,7 +154,7 @@
       const input = document.getElementById(btn.dataset.for);
       const isPw = input.type === 'password';
       input.type = isPw ? 'text' : 'password';
-      btn.textContent = isPw ? '🙈' : '👁';
+      btn.textContent = isPw ? 'Ocultar' : 'Mostrar';
     });
   });
 
@@ -284,6 +284,7 @@
         streamUrl: item.streamUrl || '',
         seriesId: item.seriesId,
         categoryId: item.categoryId,
+        adult: item.adult,
       });
     }
     persistFavorites();
@@ -362,6 +363,7 @@
       position,
       duration,
       seriesName: pb.seriesName || '',
+      adult: pb.adult,
       seasonKey: pb.seasonKey || null,
       episodeNum: pb.episodeNum || null,
       updatedAt: Date.now(),
@@ -399,22 +401,65 @@
     await connectXtream(url, user, pass, name, remember);
   });
 
+  async function authenticateXtream(baseUrl, user, pass) {
+    let endpoint;
+    try {
+      endpoint = new URL(/^[a-z]+:\/\//i.test(baseUrl) ? baseUrl : 'https://' + baseUrl);
+      if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password ||
+          endpoint.search || endpoint.hash) throw new Error();
+    } catch {
+      throw new Error('Escribe la dirección base del servidor, sin usuario, contraseña ni parámetros.');
+    }
+    if (location.protocol === 'https:' && endpoint.protocol === 'http:') {
+      throw new Error('Este servidor solo se indicó por HTTP. Desde esta página HTTPS usa la dirección HTTPS del proveedor.');
+    }
+    const normalizedUrl = endpoint.href.replace(/\/+$/, '').replace(/\/player_api\.php$/i, '');
+    const apiUrl = `${normalizedUrl}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`;
+
+    let res;
+    try {
+      res = await fetch(apiUrl, { signal: AbortSignal.timeout(15000), cache: 'no-store', redirect: 'error' });
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      throw new Error('El navegador no pudo acceder al servidor. Verifica HTTPS y consulta al proveedor si permite conexiones desde esta página (CORS).');
+    }
+    if (!res.ok) throw new Error('No se pudo conectar con el servidor (HTTP ' + res.status + ')');
+    const data = await res.json();
+
+    if (!data || !data.user_info || String(data.user_info.auth) !== '1') {
+      throw new Error('Usuario o contraseña incorrectos, o cuenta inactiva');
+    }
+
+    return { normalizedUrl, data, apiUrl };
+  }
+
+  let shareableConnection = null;
+
+  window.quillaPairing = {
+    connection: () => shareableConnection,
+    async connect(connection) {
+      if (connection?.mode === 'xtream' &&
+          [connection.baseUrl, connection.user, connection.pass].every(value => typeof value === 'string' && value)) {
+        await connectXtream(connection.baseUrl, connection.user, connection.pass, '', true);
+      } else if (connection?.mode === 'm3u' && typeof connection.url === 'string') {
+        await connectM3U(connection.url, '', true);
+      }
+      return !screenApp.hidden;
+    }
+  };
+
+  function setShareableConnection(connection) {
+    shareableConnection = connection;
+    window.dispatchEvent(new CustomEvent('quilla:connection', {detail: Boolean(connection)}));
+  }
+
   async function connectXtream(baseUrl, user, pass, name, remember) {
     const errorEl = $('#xt-error');
     errorEl.hidden = true;
     setFormLoading('form-xtream', true);
 
     try {
-      const normalizedUrl = baseUrl.match(/^https?:\/\//) ? baseUrl : 'http://' + baseUrl;
-      const apiUrl = `${normalizedUrl}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`;
-
-      const res = await fetch(apiUrl, { signal: AbortSignal.timeout(15000) });
-      if (!res.ok) throw new Error('No se pudo conectar con el servidor (HTTP ' + res.status + ')');
-      const data = await res.json();
-
-      if (!data || !data.user_info || data.user_info.auth !== 1) {
-        throw new Error('Usuario o contraseña incorrectos, o cuenta inactiva');
-      }
+      const { normalizedUrl, data } = await authenticateXtream(baseUrl, user, pass);
 
       state.mode = 'xtream';
       state.xtream = { baseUrl: normalizedUrl, user, pass };
@@ -427,6 +472,7 @@
       $('#conn-pill').textContent = `XTREAM · ${name || user} · vence ${expiry}`;
 
       await loadXtreamContent();
+      setShareableConnection({mode: 'xtream', baseUrl: normalizedUrl, user, pass});
       enterApp();
     } catch (err) {
       console.error(err);
@@ -461,6 +507,7 @@
       ...(liveStreams || []).map((s) => ({
         type: 'live',
         categoryId: 'live-' + s.category_id,
+        adult: s.is_adult === true || String(s.is_adult) === '1',
         name: s.name,
         logo: s.stream_icon || '',
         streamUrl: `${baseUrl}/live/${user}/${pass}/${s.stream_id}.m3u8`,
@@ -469,6 +516,7 @@
       ...(vodStreams || []).map((s) => ({
         type: 'movie',
         categoryId: 'movie-' + s.category_id,
+        adult: s.is_adult === true || String(s.is_adult) === '1',
         name: s.name,
         logo: s.stream_icon || '',
         streamUrl: `${baseUrl}/movie/${user}/${pass}/${s.stream_id}.${s.container_extension || 'mp4'}`,
@@ -476,6 +524,7 @@
       ...(seriesList || []).map((s) => ({
         type: 'series',
         categoryId: 'series-' + s.category_id,
+        adult: s.is_adult === true || String(s.is_adult) === '1',
         name: s.name,
         logo: s.cover || '',
         seriesId: s.series_id,
@@ -750,7 +799,112 @@
       });
   }
 
+  const playerEpisodes = $('#player-episodes');
+  const playerEpisodeList = $('#player-episode-list');
+  const playerEpisodeToggle = $('#player-episode-toggle');
+  const playerNext = $('#player-next');
+  let nextEpisode = null;
+  const autoplaySetting = $('#settings-autoplay');
+  const cancelAutoplay = $('#player-next-cancel');
+  let episodeCountdown;
+  try { autoplaySetting.checked = localStorage.getItem('quilla-autoplay') === 'on'; } catch {}
+  autoplaySetting.addEventListener('change', () => {
+    try { localStorage.setItem('quilla-autoplay', autoplaySetting.checked ? 'on' : 'off'); } catch {}
+    if (!autoplaySetting.checked) stopEpisodeCountdown();
+  });
+
+  function stopEpisodeCountdown() {
+    clearInterval(episodeCountdown);
+    episodeCountdown = undefined;
+    cancelAutoplay.hidden = true;
+    if (nextEpisode) $('#player-next-title').textContent = episodeLabel(nextEpisode);
+  }
+
+  function scheduleNextEpisode() {
+    if (!autoplaySetting.checked || !nextEpisode || episodeCountdown) return;
+    const nextButton = $('#player-next-play');
+    const deadline = Date.now() + 8000;
+    const title = $('#player-next-title');
+    const tick = () => {
+      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      if (remaining <= 0) nextButton.click();
+      else title.textContent = episodeLabel(nextEpisode) + ' · Empieza en ' + remaining + ' s';
+    };
+    cancelAutoplay.hidden = false;
+    tick();
+    episodeCountdown = setInterval(tick, 250);
+  }
+
+  cancelAutoplay.addEventListener('click', () => {
+    stopEpisodeCountdown();
+    $('#player-next-play').focus();
+  });
+
+  function orderedEpisodes(seasons) {
+    return Object.keys(seasons).filter(key => Array.isArray(seasons[key]))
+      .sort((a, b) => Number(a) - Number(b))
+      .flatMap(seasonKey => seasons[seasonKey].filter(ep => ep?.id != null)
+        .slice().sort((a, b) => Number(a.episode_num) - Number(b.episode_num))
+        .map(ep => ({ ep, seasonKey })));
+  }
+
+  function episodeLabel({ ep, seasonKey }) {
+    return 'T' + seasonKey + ' · E' + ep.episode_num + (ep.title ? ' · ' + ep.title : '');
+  }
+
+  function resetEpisodeControls() {
+    stopEpisodeCountdown();
+    nextEpisode = null;
+    playerNext.hidden = true;
+    playerEpisodes.hidden = true;
+    playerEpisodeList.hidden = true;
+    playerEpisodeList.replaceChildren();
+    playerEpisodeToggle.setAttribute('aria-expanded', 'false');
+  }
+
+  function updateEpisodeControls(ep, seasonKey) {
+    resetEpisodeControls();
+    const entries = orderedEpisodes(state.currentSeriesEpisodes);
+    const index = entries.findIndex(entry => entry.seasonKey === String(seasonKey) && String(entry.ep.id) === String(ep.id));
+    if (index < 0) return;
+    nextEpisode = entries[index + 1] || null;
+    if (nextEpisode) $('#player-next-title').textContent = episodeLabel(nextEpisode);
+    entries.forEach((entry, position) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = episodeLabel(entry);
+      if (position === index) button.setAttribute('aria-current', 'true');
+      button.addEventListener('click', () => {
+        playEpisode(entry.ep, entry.seasonKey);
+        playerEpisodeToggle.focus();
+      });
+      playerEpisodeList.append(button);
+    });
+    playerEpisodes.hidden = false;
+  }
+
+  function updateNextEpisode() {
+    if (!nextEpisode || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    const show = video.ended || (video.currentTime > 0 && video.duration - video.currentTime <= 30);
+    if (!show && playerNext.contains(document.activeElement)) return;
+    playerNext.hidden = !show;
+  }
+
+  playerEpisodeToggle.addEventListener('click', () => {
+    playerEpisodeList.hidden = !playerEpisodeList.hidden;
+    playerEpisodeToggle.setAttribute('aria-expanded', String(!playerEpisodeList.hidden));
+    if (!playerEpisodeList.hidden) playerEpisodeList.querySelector('[aria-current="true"]')?.focus();
+  });
+
+  $('#player-next-play').addEventListener('click', () => {
+    if (!nextEpisode) return;
+    const { ep, seasonKey } = nextEpisode;
+    playEpisode(ep, seasonKey);
+    playerEpisodeToggle.focus();
+  });
+
   function playEpisode(ep, seasonKey) {
+    if (state.currentSeriesItem) rememberPlayed(state.currentSeriesItem);
     const { baseUrl, user, pass } = state.xtream;
     const ext = ep.container_extension || 'mp4';
     const streamUrl = `${baseUrl}/series/${user}/${pass}/${ep.id}.${ext}`;
@@ -761,12 +915,14 @@
       kind: 'episode',
       logo: (ep.info && ep.info.movie_image) || (state.currentSeriesItem && state.currentSeriesItem.logo) || '',
       seriesName,
+      adult: state.currentSeriesItem ? adultItem(state.currentSeriesItem, adultCategoryIds()) : false,
       seasonKey,
       episodeNum: ep.episode_num,
     };
     closeSeriesModal();
     openPlayerShell(title);
     playStream(streamUrl, title, meta);
+    updateEpisodeControls(ep, seasonKey);
   }
 
   $('#series-modal-close').addEventListener('click', closeSeriesModal);
@@ -804,7 +960,8 @@
   });
 
   /* Deja el estado global y la UI listos con una lista M3U ya parseada */
-  function finalizeM3U(parsedItems, label) {
+  function finalizeM3U(parsedItems, label, url) {
+    setShareableConnection(url ? {mode: 'm3u', url} : null);
     state.mode = 'm3u';
     state.xtream = null;
     $('#conn-pill').textContent = `M3U · ${label}`;
@@ -812,21 +969,78 @@
     enterApp();
   }
 
+  async function readM3UUrl(url) {
+    const address = new URL(url);
+    if (!['http:', 'https:'].includes(address.protocol)) throw new Error('La lista requiere una URL HTTP o HTTPS.');
+    if (location.protocol === 'https:' && address.protocol === 'http:') {
+      throw new Error('La página usa HTTPS. Introduce una URL HTTPS para esta lista o carga el archivo local.');
+    }
+    const res = await fetch(address, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+    if (!res.ok) throw new Error('No se pudo descargar la lista (HTTP ' + res.status + ')');
+    const text = await res.text();
+    const parsed = parseM3U(text);
+    if (!parsed.length) throw new Error('La lista no contiene canales válidos');
+
+    return parsed;
+  }
+
+  function bindConnectionTest(mode, run) {
+    const status = $('#' + mode + '-test-status');
+    $('#' + mode + '-test').addEventListener('click', async () => {
+      const formId = mode === 'xt' ? 'form-xtream' : 'form-m3u';
+      $('#' + mode + '-error').hidden = true;
+      status.hidden = false;
+      status.textContent = 'Comprobando…';
+      setFormLoading(formId, true);
+      try {
+        await run(status);
+      } catch (error) {
+        const prefix = status.textContent === 'Comprobando…' ? '' : status.textContent + ' ';
+        status.textContent = prefix + humanizeError(error);
+      } finally {
+        setFormLoading(formId, false);
+      }
+    });
+    $('#' + (mode === 'xt' ? 'form-xtream' : 'form-m3u')).addEventListener('input', () => {
+      status.hidden = true;
+    });
+  }
+
+  bindConnectionTest('xt', async status => {
+    const user = $('#xt-user').value.trim();
+    const pass = $('#xt-pass').value;
+    const url = $('#xt-url').value.trim();
+    if (!url || !user || !pass) throw new Error('Completa el servidor, el usuario y la contraseña.');
+    const { apiUrl } = await authenticateXtream(url, user, pass);
+    status.textContent = 'Servidor accesible. Credenciales aceptadas.';
+    const response = await fetch(apiUrl + '&action=get_live_categories', {
+      signal: AbortSignal.timeout(12000), cache: 'no-store', redirect: 'error'
+    });
+    if (!response.ok || !Array.isArray(await response.json())) throw new Error('No se pudo validar el catálogo en vivo.');
+    status.textContent += ' Catálogo en vivo accesible. La reproducción se verifica al abrir un canal.';
+  });
+
+  bindConnectionTest('m3u', async status => {
+    const file = $('#m3u-file').files?.[0];
+    const url = $('#m3u-url').value.trim();
+    if (!file && !url) throw new Error('Pega una URL o selecciona un archivo M3U.');
+    const items = file ? parseM3U(await file.text()) : await readM3UUrl(url);
+    if (!items.length) throw new Error('La lista no contiene canales válidos.');
+    status.textContent = (file ? 'Archivo válido' : 'Lista accesible') + ' · ' + items.length +
+      ' entradas. La reproducción se verifica al abrir una.';
+  });
+
   async function connectM3U(url, name, remember) {
     const errorEl = $('#m3u-error');
     errorEl.hidden = true;
     setFormLoading('form-m3u', true);
 
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-      if (!res.ok) throw new Error('No se pudo descargar la lista (HTTP ' + res.status + ')');
-      const text = await res.text();
-      const parsed = parseM3U(text);
-      if (!parsed.length) throw new Error('La lista no contiene canales válidos');
+      const parsed = await readM3UUrl(url);
 
       if (remember) await saveConnection({ mode: 'm3u', url, name });
 
-      finalizeM3U(parsed, name || stripProtocol(url));
+      finalizeM3U(parsed, name || stripProtocol(url), url);
     } catch (err) {
       console.error(err);
       errorEl.textContent = humanizeError(err);
@@ -1005,14 +1219,74 @@
     renderGrid();
   }
 
+  const parentalForm = $('#parental-form');
+  const parentalPin = $('#parental-pin');
+  const parentalStatus = $('#parental-state');
+  const parentalAction = $('#parental-action');
+  const parentalKey = 'quilla-parental-pin';
+  let parentalHash = '';
+  try { parentalHash = localStorage.getItem(parentalKey) || ''; } catch {}
+
+  function adultLabel(value) {
+    return /(?:^|[^\p{L}\p{N}])(?:xxx|adult(?:s|os?|as?)?|18\s*\+|\+\s*18|porn(?:o|ography|ografia)?|erotic[oa]s?)(?=$|[^\p{L}\p{N}])/iu
+      .test(String(value || '').normalize('NFD').replace(/\p{M}/gu, ''));
+  }
+
+  function adultItem(item, adultCategories) {
+    return item.adult || adultCategories.has(item.categoryId) ||
+      adultLabel(item.name) || adultLabel(item.seriesName);
+  }
+
+  function adultCategoryIds() {
+    return new Set(state.categories.filter(category => adultLabel(category.name)).map(category => category.id));
+  }
+
+  function syncParentalForm() {
+    parentalAction.textContent = parentalHash ? 'Desactivar bloqueo' : 'Activar bloqueo';
+    parentalStatus.textContent = parentalHash
+      ? 'Bloqueo activo en este navegador. Ingresa el PIN para desactivarlo.'
+      : 'Usa de 4 a 8 dígitos para ocultar contenido marcado como adulto.';
+  }
+
+  syncParentalForm();
+  parentalForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!globalThis.crypto?.subtle) {
+      parentalStatus.textContent = 'Abre la aplicación por HTTPS o desde localhost para configurar el PIN.';
+      return;
+    }
+    parentalAction.disabled = true;
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parentalPin.value));
+      const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      if (parentalHash && hash !== parentalHash) {
+        parentalStatus.textContent = 'PIN incorrecto.';
+        return;
+      }
+      if (parentalHash) localStorage.removeItem(parentalKey);
+      else localStorage.setItem(parentalKey, hash);
+      parentalHash = parentalHash ? '' : hash;
+      liveChannel = lastLiveChannel = null;
+      syncParentalForm();
+      state.activeCategoryId = null;
+      renderSidebarCategories();
+      renderGrid();
+    } catch {
+      parentalStatus.textContent = 'No fue posible guardar el ajuste en este navegador.';
+    } finally {
+      parentalPin.value = '';
+      parentalAction.disabled = false;
+    }
+  });
+
   function renderSidebarCategories() {
     const wrap = $('#category-list');
     wrap.innerHTML = '';
 
     // "Favoritos" y "Continuar viendo" mezclan tipos distintos, no tienen categorías propias.
-    if (state.activeType === 'favorites' || state.activeType === 'continue') return;
+    if (['favorites', 'continue', 'recent'].includes(state.activeType)) return;
 
-    const cats = state.categories.filter((c) => c.type === state.activeType);
+    const cats = state.categories.filter(c => c.type === state.activeType && (!parentalHash || !adultLabel(c.name)));
 
     const allBtn = document.createElement('button');
     allBtn.className = 'sidebar__cat' + (state.activeCategoryId === null ? ' is-active' : '');
@@ -1053,7 +1327,26 @@
   /* =========================================================================
      GRID DE CONTENIDO
      ========================================================================= */
-  const titleByType = { live: 'Canales en vivo', movie: 'Películas', series: 'Series', favorites: 'Favoritos', continue: 'Continuar viendo' };
+  const recentKey = 'quilla-recent-ids';
+  const recentId = item => JSON.stringify([item.type, item.streamId || item.id, item.name]);
+
+  function readRecent() {
+    try {
+      const entries = JSON.parse(localStorage.getItem(recentKey) || '[]');
+      return Array.isArray(entries) ? entries : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function rememberPlayed(item) {
+    const id = recentId(item);
+    try {
+      localStorage.setItem(recentKey, JSON.stringify([id, ...readRecent().filter(entry => entry !== id)].slice(0, 30)));
+    } catch {}
+  }
+
+  const titleByType = { recent: 'Vistos recientemente', live: 'Canales en vivo', movie: 'Películas', series: 'Series', favorites: 'Favoritos', continue: 'Continuar viendo' };
 
   function renderGrid() {
     const empty = $('#empty-state');
@@ -1063,9 +1356,20 @@
       list = state.favorites.slice();
     } else if (state.activeType === 'continue') {
       list = state.progress.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+    } else if (state.activeType === 'recent') {
+      const currentItems = new Map(state.items.map(item => [recentId(item), item]));
+      list = readRecent().map(id => currentItems.get(id)).filter(Boolean);
     } else {
       list = state.items.filter((it) => it.type === state.activeType);
       if (state.activeCategoryId) list = list.filter((it) => it.categoryId === state.activeCategoryId);
+    }
+    if (parentalHash) {
+      const categories = adultCategoryIds();
+      const restricted = state.items.filter(item => adultItem(item, categories));
+      const urls = new Set(restricted.map(item => item.streamUrl).filter(Boolean));
+      const names = new Set(restricted.filter(item => item.type === 'series').map(item => item.name));
+      list = list.filter(item => !adultItem(item, categories) &&
+        !urls.has(item.streamUrl) && !names.has(item.seriesName));
     }
     if (state.searchTerm) list = list.filter((it) => it.name.toLowerCase().includes(state.searchTerm));
 
@@ -1081,6 +1385,9 @@
       } else if (state.activeType === 'continue' && !state.searchTerm) {
         emptyTitle.textContent = 'No tenés nada para continuar';
         emptyHint.textContent = 'Lo que empieces a mirar va a aparecer acá para retomarlo donde quedó';
+      } else if (state.activeType === 'recent' && !state.searchTerm) {
+        emptyTitle.textContent = 'Todavía no has reproducido contenido';
+        emptyHint.textContent = 'Aquí verás los últimos canales, películas y series que abriste.';
       } else {
         emptyTitle.textContent = 'No se encontraron resultados';
         emptyHint.textContent = 'Probá con otro término de búsqueda o categoría';
@@ -1154,6 +1461,15 @@
     }
 
     if (state.activeType === 'continue') {
+      const detail = document.createElement('span');
+      detail.className = 'channel-card__resume';
+      const episode = item.kind === 'episode' && item.seasonKey != null && item.episodeNum != null
+        ? 'T' + item.seasonKey + ' · E' + item.episodeNum : '';
+      const remaining = Number(item.duration) - Number(item.position);
+      const time = Number.isFinite(remaining) && remaining > 0
+        ? Math.ceil(remaining / 60) + ' min restantes' : '';
+      detail.textContent = [episode, time].filter(Boolean).join(' · ');
+      if (detail.textContent) card.appendChild(detail);
       // En "Continuar viendo" el botón de la esquina saca el ítem de la lista, en vez de marcar favorito.
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
@@ -1189,7 +1505,8 @@
 
     card.addEventListener('click', () => {
       if (state.activeType === 'continue') {
-        const meta = { progressId: item.id, kind: item.kind, logo: item.logo, title: item.name };
+        const meta = { progressId: item.id, kind: item.kind, logo: item.logo, title: item.name,
+          adult: item.adult, seriesName: item.seriesName, seasonKey: item.seasonKey, episodeNum: item.episodeNum };
         openPlayerShell(item.name);
         playStream(item.streamUrl, item.name, meta);
         return;
@@ -1197,17 +1514,14 @@
       if (item.type === 'series') {
         openSeries(item);
       } else if (item.type === 'movie') {
-        const meta = { progressId: 'movie:' + item.streamUrl, kind: 'movie', logo: item.logo, title: item.name };
+        rememberPlayed(item);
+        const meta = { progressId: 'movie:' + item.streamUrl, kind: 'movie', adult: adultItem(item, adultCategoryIds()), logo: item.logo, title: item.name };
         openPlayerShell(item.name);
         playStream(item.streamUrl, item.name, meta);
       } else {
         openPlayerShell(item.name);
-        playStream(item.streamUrl, item.name);
-        // Si ya se conoce el programa actual de este canal, se agrega al título del reproductor.
-        if (item.type === 'live' && item.streamId) {
-          const epgInfo = epgCache.get(item.streamId);
-          if (epgInfo && epgInfo.now) $('#player-title').textContent = `${item.name} — ${epgInfo.now.title}`;
-        }
+        if (item.type === 'live') playLiveChannel(item);
+        else playStream(item.streamUrl, item.name);
       }
     });
     return card;
@@ -1400,8 +1714,122 @@
     bindVideoProgressEvents();
   }
 
+  const backward = $('#player-backward');
+  const forward = $('#player-forward');
+  const playPause = $('#player-play-pause');
+  const prevChannel = $('#player-channel-prev');
+  const nextChannel = $('#player-channel-next');
+  const skipSetting = $('#settings-skip');
+  const quickToggle = $('#player-quick-toggle');
+  const quickPanel = $('#player-quick-panel');
+  const channelPicker = $('#player-channel-picker');
+  const channelList = $('#player-channel-list');
+  const channelPlay = $('#player-channel-play');
+  const lastChannelButton = $('#player-channel-last');
+  let liveChannel = null;
+  let lastLiveChannel = null;
+
+  function categoryChannels() {
+    const categories = parentalHash ? adultCategoryIds() : null;
+    return state.items.filter(item => item.type === 'live' && item.categoryId === liveChannel?.categoryId &&
+      (!categories || !adultItem(item, categories)));
+  }
+
+  function syncQuickMenu() {
+    $('#player-overlay').classList.toggle('with-channel-guide', !quickPanel.hidden && Boolean(liveChannel));
+    quickToggle.textContent = quickPanel.hidden
+      ? (liveChannel ? 'Canales y controles' : 'Controles')
+      : 'Ocultar controles';
+    channelPicker.hidden = channelPlay.hidden = !liveChannel;
+    lastChannelButton.hidden = !liveChannel || !lastLiveChannel;
+    if (quickPanel.hidden || !liveChannel) return;
+    channelList.replaceChildren(...categoryChannels().map((channel, index) =>
+      new Option(channel.name, String(index), false, channel.streamUrl === liveChannel.streamUrl)
+    ));
+    channelPlay.disabled = channelList.selectedIndex < 0;
+  }
+
+  function setQuickMenu(open, moveFocus = false) {
+    quickPanel.hidden = !open;
+    quickToggle.setAttribute('aria-expanded', String(open));
+    syncQuickMenu();
+    if (moveFocus) (open ? (liveChannel ? channelList : playPause) : quickToggle).focus();
+  }
+
+  quickToggle.addEventListener('click', () => setQuickMenu(quickPanel.hidden, true));
+  quickPanel.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setQuickMenu(false, true);
+    }
+  });
+  channelPlay.addEventListener('click', () => {
+    const channel = categoryChannels()[channelList.selectedIndex];
+    if (channel) {
+      playLiveChannel(channel);
+      setQuickMenu(false, true);
+    }
+  });
+  lastChannelButton.addEventListener('click', () => {
+    if (lastLiveChannel && (!parentalHash || !adultItem(lastLiveChannel, adultCategoryIds()))) {
+      playLiveChannel(lastLiveChannel);
+      setQuickMenu(false, true);
+    }
+  });
+  try { if (localStorage.getItem('quilla-skip-seconds') === '30') skipSetting.value = '30'; } catch {}
+
+  function refreshSkipLabels() {
+    backward.textContent = 'Retroceder ' + skipSetting.value + ' s';
+    forward.textContent = 'Avanzar ' + skipSetting.value + ' s';
+  }
+  refreshSkipLabels();
+  skipSetting.addEventListener('change', () => {
+    refreshSkipLabels();
+    try { localStorage.setItem('quilla-skip-seconds', skipSetting.value); } catch {}
+  });
+
+  function syncPlayPause() {
+    playPause.textContent = video.paused ? 'Reproducir' : 'Pausar';
+  }
+
+  function seekBy(direction) {
+    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+    video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + direction * Number(skipSetting.value)));
+  }
+
+  function playLiveChannel(channel) {
+    if (liveChannel && liveChannel.streamUrl !== channel.streamUrl) lastLiveChannel = liveChannel;
+    liveChannel = channel;
+    rememberPlayed(channel);
+    const epg = epgCache.get(channel.streamId);
+    const title = epg?.now?.title ? channel.name + ' — ' + epg.now.title : channel.name;
+    showPlayerStatus(true, 'Conectando con el canal...');
+    playStream(channel.streamUrl, title, { kind: 'live' });
+  }
+
+  function changeLiveChannel(direction) {
+    if (!liveChannel) return;
+    const channels = categoryChannels();
+    const index = channels.findIndex(item => item.streamUrl === liveChannel.streamUrl);
+    const next = channels[index + direction];
+    if (index >= 0 && next) playLiveChannel(next);
+  }
+
+  playPause.addEventListener('click', () => {
+    if (video.paused) video.play().catch(() => {});
+    else video.pause();
+  });
+  backward.addEventListener('click', () => seekBy(-1));
+  forward.addEventListener('click', () => seekBy(1));
+  prevChannel.addEventListener('click', () => changeLiveChannel(-1));
+  nextChannel.addEventListener('click', () => changeLiveChannel(1));
+
   function bindVideoProgressEvents() {
+    video.addEventListener('play', syncPlayPause);
+    video.addEventListener('pause', syncPlayPause);
+    video.addEventListener('ended', syncPlayPause);
     video.addEventListener('timeupdate', () => {
+      updateNextEpisode();
       const pb = state.currentPlayback;
       if (!pb || !pb.progressId) return;
       const now = Date.now();
@@ -1411,8 +1839,10 @@
     });
     video.addEventListener('pause', saveCurrentProgress);
     video.addEventListener('ended', () => {
+      updateNextEpisode();
       const pb = state.currentPlayback;
       if (pb && pb.progressId) removeProgressEntry(pb.progressId);
+      scheduleNextEpisode();
     });
   }
 
@@ -1427,13 +1857,16 @@
      REPRODUCTOR (HLS.js + fallback nativo)
      ========================================================================= */
   function openPlayerShell(title) {
+    resetEpisodeControls();
     $('#player-title').textContent = title;
     $('#player-overlay').hidden = false;
+    if (!document.body.classList.contains('tv-mode')) $('#player-overlay').focus();
     showPlayerStatus(true, 'Conectando con el canal...');
   }
 
   function showPlayerStatus(show, text) {
     $('#player-status').hidden = !show;
+    $('#player-status .spinner').hidden = false;
     if (text) $('#player-status-text').textContent = text;
   }
 
@@ -1488,45 +1921,140 @@
     }, 4000);
   }
 
+  const retryPlayback = $('#player-retry');
+  const playerAudio = $('#player-audio');
+  const playerSubtitles = $('#player-subtitles');
+  let playbackAttempt;
+
+  function setTrackOptions(select, tracks, selected, canDisable) {
+    const options = tracks.map((track, index) => new Option(
+      track.name || track.label || track.lang || track.language || 'Pista ' + (index + 1), index
+    ));
+    if (canDisable) options.unshift(new Option('Desactivados', -1));
+    select.replaceChildren(...options);
+    select.value = String(selected);
+    select.parentElement.hidden = tracks.length < (canDisable ? 1 : 2);
+  }
+
+  function bindNativeTracks(signal) {
+    const audio = video.audioTracks;
+    const subtitles = video.textTracks;
+    const captionTracks = () => Array.from(subtitles || []).filter(
+      track => track.kind === 'subtitles' || track.kind === 'captions'
+    );
+    const refresh = () => {
+      const audioTracks = Array.from(audio || []);
+      const tracks = captionTracks();
+      setTrackOptions(playerAudio, audioTracks, audioTracks.findIndex(track => track.enabled), false);
+      setTrackOptions(playerSubtitles, tracks, tracks.findIndex(track => track.mode === 'showing'), true);
+    };
+    for (const list of [audio, subtitles]) {
+      for (const event of ['addtrack', 'removetrack', 'change']) {
+        list?.addEventListener(event, refresh, { signal });
+      }
+    }
+    video.addEventListener('loadedmetadata', refresh, { signal, once: true });
+    playerAudio.addEventListener('change', () => {
+      Array.from(audio || []).forEach((track, index) => { track.enabled = index === Number(playerAudio.value); });
+    }, { signal });
+    playerSubtitles.addEventListener('change', () => {
+      captionTracks().forEach((track, index) => {
+        track.mode = index === Number(playerSubtitles.value) ? 'showing' : 'disabled';
+      });
+    }, { signal });
+  }
+
+  function showPlaybackFailure(message) {
+    if (!playbackAttempt || playbackAttempt.failed) return;
+    playbackAttempt.failed = true;
+    if (playbackAttempt.isVod && video.currentTime > 0) playbackAttempt.position = video.currentTime;
+    const resume = playbackAttempt.position > 0;
+    showPlayerStatus(true, message);
+    $('#player-status .spinner').hidden = true;
+    retryPlayback.textContent = resume ? 'Reintentar desde donde quedé' : 'Reintentar';
+    retryPlayback.hidden = false;
+    if ($('#player-overlay').contains(document.activeElement)) retryPlayback.focus();
+  }
+
+  retryPlayback.addEventListener('click', () => {
+    if (!playbackAttempt?.failed) return;
+    const { url, title, meta, position } = playbackAttempt;
+    playStream(url, title, meta, position);
+    quickToggle.focus();
+  });
+
   function startNativePlayback(url, resumeFrom, onReady) {
-    video.src = url;
+    const { signal } = playbackAttempt.controller;
+    bindNativeTracks(signal);
+    video.addEventListener('loadedmetadata', () => {
+      if (resumeFrom > 0 && resumeFrom < video.duration) video.currentTime = resumeFrom;
+    }, { once: true, signal });
     video.addEventListener('loadeddata', () => {
+      if (playbackAttempt.failed) return;
       showPlayerStatus(false);
-      if (resumeFrom > 5) video.currentTime = resumeFrom;
       if (onReady) onReady();
-    }, { once: true });
+    }, { once: true, signal });
     video.addEventListener('error', () => {
-      showPlayerStatus(true, 'No se pudo reproducir este contenido. El formato puede no ser compatible con el navegador.');
-    }, { once: true });
+      showPlaybackFailure('Se interrumpió la reproducción. Revisa la conexión e intenta de nuevo.');
+    }, { once: true, signal });
+    video.src = url;
     video.play().catch(() => {});
   }
 
   function playHls(url, resumeFrom, fatalMessage) {
     const hls = new Hls({ maxBufferLength: 30 });
     state.hls = hls;
-    hls.loadSource(url);
-    hls.attachMedia(video);
+    const { signal } = playbackAttempt.controller;
+    const refreshTracks = () => {
+      if (signal.aborted) return;
+      setTrackOptions(playerAudio, hls.audioTracks, hls.audioTrack, false);
+      setTrackOptions(playerSubtitles, hls.subtitleTracks, hls.subtitleTrack, true);
+    };
+    for (const event of [Hls.Events.AUDIO_TRACKS_UPDATED, Hls.Events.AUDIO_TRACK_SWITCHING,
+      Hls.Events.SUBTITLE_TRACKS_UPDATED, Hls.Events.SUBTITLE_TRACK_SWITCH]) {
+      hls.on(event, refreshTracks);
+    }
+    playerAudio.addEventListener('change', () => { hls.audioTrack = Number(playerAudio.value); }, { signal });
+    playerSubtitles.addEventListener('change', () => { hls.subtitleTrack = Number(playerSubtitles.value); }, { signal });
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (signal.aborted || playbackAttempt.failed) return;
+      refreshTracks();
       showPlayerStatus(false);
-      if (resumeFrom > 5) video.currentTime = resumeFrom;
       video.play().catch(() => {});
     });
     hls.on(Hls.Events.ERROR, (_evt, data) => {
-      if (data.fatal) showPlayerStatus(true, fatalMessage);
+      if (!signal.aborted && data.fatal) showPlaybackFailure(fatalMessage);
     });
+    video.addEventListener('loadedmetadata', () => {
+      if (resumeFrom > 0 && resumeFrom < video.duration) video.currentTime = resumeFrom;
+    }, { once: true, signal });
+    hls.loadSource(url);
+    hls.attachMedia(video);
   }
 
-  function playStream(url, title, meta) {
+  function playStream(url, title, meta, retryPosition) {
     const isVod = meta && (meta.kind === 'movie' || meta.kind === 'episode');
+    const isLive = meta?.kind === 'live';
+    if (!isLive) {
+      if (liveChannel) lastLiveChannel = liveChannel;
+      liveChannel = null;
+    }
+    if (liveChannel && lastLiveChannel?.streamUrl === liveChannel.streamUrl) lastLiveChannel = null;
+    syncQuickMenu();
+    backward.hidden = forward.hidden = !isVod;
+    prevChannel.hidden = nextChannel.hidden = !isLive;
 
     // Si el <video> ya está conectado a Web Audio (por haber visto un canal
     // en vivo antes) y ahora toca reproducir una película/episodio, se
     // reemplaza por uno nuevo y "limpio" para que el audio del archivo
     // directo no salga mudo por la restricción de CORS.
-    if (isVod && videoIsBoosted) recreateVideoElement();
-
+    stopEpisodeCountdown();
     destroyHls();
+    if (isVod && videoIsBoosted) recreateVideoElement();
+    playerAudio.parentElement.hidden = playerSubtitles.parentElement.hidden = retryPlayback.hidden = true;
+    showPlayerStatus(true, 'Conectando con la fuente…');
     hideAudioWarning();
+    syncPlayPause();
     $('#player-title').textContent = title;
 
     // El refuerzo de volumen solo se conecta para contenido en vivo (llega
@@ -1540,16 +2068,20 @@
 
     // meta.progressId identifica películas/episodios para guardar y retomar su posición.
     state.currentPlayback = meta ? { ...meta, url, title, lastSavedAt: 0 } : null;
-    const resumeFrom = meta && meta.progressId ? ((getProgress(meta.progressId) || {}).position || 0) : 0;
+    const savedPosition = meta?.progressId ? getProgress(meta.progressId)?.position || 0 : 0;
+    const resumeFrom = retryPosition ?? (savedPosition > 5 ? savedPosition : 0);
+    playbackAttempt = { url, title, meta, isVod, position: resumeFrom, controller: new AbortController() };
 
     if (url.includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
-      playHls(url, resumeFrom, 'No se pudo reproducir este canal. Verificá tu conexión o credenciales.');
+      playHls(url, resumeFrom, 'Se interrumpió la reproducción. Revisa la conexión e intenta de nuevo.');
     } else {
       startNativePlayback(url, resumeFrom, () => { if (isVod) watchAudioSupport(url); });
     }
   }
 
   function destroyHls() {
+    playbackAttempt?.controller.abort();
+    playbackAttempt = null;
     if (state.hls) {
       state.hls.destroy();
       state.hls = null;
@@ -1558,8 +2090,31 @@
     video.load();
   }
 
+  const cinemaButton = $('#player-cinema');
+  function setCinema(active) {
+    $('#player-overlay').classList.toggle('is-cinema', active);
+    cinemaButton.setAttribute('aria-pressed', String(active));
+    cinemaButton.textContent = active ? 'Salir del modo cine' : 'Modo cine';
+  }
+
+  cinemaButton.addEventListener('click', () => setCinema(cinemaButton.getAttribute('aria-pressed') !== 'true'));
+  document.addEventListener('keydown', event => {
+    if ($('#player-overlay').hidden || document.fullscreenElement || document.body.classList.contains('tv-mode') ||
+        event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+        event.target.closest?.('input, select, textarea, [contenteditable]')) return;
+    if (event.key?.toLowerCase() === 'c' && !event.repeat) cinemaButton.click();
+    else if (event.key === ' ' && !event.repeat && !event.target.closest?.('button, a, summary, video')) playPause.click();
+    else if (event.key === 'ArrowLeft' && !backward.hidden) seekBy(-1);
+    else if (event.key === 'ArrowRight' && !forward.hidden) seekBy(1);
+    else return;
+    event.preventDefault();
+  });
+
   $('#player-close').addEventListener('click', closePlayer);
   function closePlayer() {
+    setCinema(false);
+    setQuickMenu(false);
+    resetEpisodeControls();
     saveCurrentProgress();
     destroyHls();
     hideAudioWarning();
@@ -1576,7 +2131,9 @@
   }
 
   function resetToLogin() {
+    setShareableConnection(null);
     closePlayer();
+    liveChannel = lastLiveChannel = null;
     closeSeriesModal();
     state.mode = null;
     state.xtream = null;
@@ -1608,6 +2165,8 @@
     const label = btn.querySelector('.btn-primary__label');
     const spinner = btn.querySelector('.btn-primary__spinner');
     btn.disabled = loading;
+    const test = form.querySelector('.connection-test');
+    if (test) test.disabled = loading;
     spinner.hidden = !loading;
     label.style.opacity = loading ? '.6' : '1';
   }
