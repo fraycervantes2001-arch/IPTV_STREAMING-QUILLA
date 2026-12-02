@@ -56,16 +56,7 @@
         <button type="button" class="tab" id="install-app" hidden>Instalar aplicación</button>
         <button type="button" class="tab" id="tv-mode" aria-pressed="false">Modo TV</button>
       </div>
-      <section class="pair-panel" id="pair-phone-login" hidden>
-        <p>Abre tu conexión guardada para enviarla a la TV. Si ya la tienes abierta en otra pestaña, confirma el envío allí.</p>
-      </section>
-      <button type="button" class="tab" id="pair-tv">Vincular con el celular</button>
-      <section class="pair-panel" id="pair-tv-panel" hidden>
-        <p id="pair-tv-status" role="status"></p>
-        <img id="pair-qr" alt="Código QR para vincular este televisor" hidden>
-        <button type="button" class="tab" id="pair-confirm" hidden>Abrir conexión en esta TV</button>
-        <button type="button" class="tab" id="pair-cancel">Cerrar vinculación</button>
-      </section>
+      <p id="install-help" class="install-help" hidden>Si tu navegador lo permite, abre su menú y elige Instalar aplicación o Añadir a pantalla de inicio.</p>
       <div class="tabs" role="tablist" aria-label="Tipo de conexión">
         <button class="tab is-active" id="tab-xtream" role="tab" aria-selected="true" data-target="form-xtream">Xtream
           Codes</button>
@@ -174,10 +165,6 @@
       </div>
     </header>
 
-    <section class="pair-panel" id="pair-phone-panel" hidden>
-      <button type="button" class="tab" id="pair-send" disabled>Enviar mi conexión a la TV</button>
-      <p id="pair-phone-status" role="status"></p>
-    </section>
     <details class="app-settings">
       <summary>Configuración</summary>
       <div class="app-settings__options">
@@ -339,7 +326,6 @@
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
   <script src="app.js"></script>
   <script src="devices.js"></script>
-  <script src="pairing.js"></script>
 </body>
 
 </html>

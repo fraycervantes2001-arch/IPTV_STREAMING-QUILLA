@@ -977,3 +977,5 @@ max-width:
 }
 
 .channel-card { color: var(--ink); }
+
+.install-help { color: var(--ink-dim); font-size: .85rem; text-align: center; margin: .5rem 0 1rem; }

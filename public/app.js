@@ -433,26 +433,6 @@
     return { normalizedUrl, data, apiUrl };
   }
 
-  let shareableConnection = null;
-
-  window.quillaPairing = {
-    connection: () => shareableConnection,
-    async connect(connection) {
-      if (connection?.mode === 'xtream' &&
-          [connection.baseUrl, connection.user, connection.pass].every(value => typeof value === 'string' && value)) {
-        await connectXtream(connection.baseUrl, connection.user, connection.pass, '', true);
-      } else if (connection?.mode === 'm3u' && typeof connection.url === 'string') {
-        await connectM3U(connection.url, '', true);
-      }
-      return !screenApp.hidden;
-    }
-  };
-
-  function setShareableConnection(connection) {
-    shareableConnection = connection;
-    window.dispatchEvent(new CustomEvent('quilla:connection', {detail: Boolean(connection)}));
-  }
-
   async function connectXtream(baseUrl, user, pass, name, remember) {
     const errorEl = $('#xt-error');
     errorEl.hidden = true;
@@ -472,7 +452,6 @@
       $('#conn-pill').textContent = `XTREAM · ${name || user} · vence ${expiry}`;
 
       await loadXtreamContent();
-      setShareableConnection({mode: 'xtream', baseUrl: normalizedUrl, user, pass});
       enterApp();
     } catch (err) {
       console.error(err);
@@ -961,7 +940,6 @@
 
   /* Deja el estado global y la UI listos con una lista M3U ya parseada */
   function finalizeM3U(parsedItems, label, url) {
-    setShareableConnection(url ? {mode: 'm3u', url} : null);
     state.mode = 'm3u';
     state.xtream = null;
     $('#conn-pill').textContent = `M3U · ${label}`;
@@ -2131,7 +2109,6 @@
   }
 
   function resetToLogin() {
-    setShareableConnection(null);
     closePlayer();
     liveChannel = lastLiveChannel = null;
     closeSeriesModal();

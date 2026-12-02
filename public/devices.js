@@ -1,20 +1,28 @@
 'use strict';
 
 const installButton = document.getElementById('install-app');
+const installHelp = document.getElementById('install-help');
+installHelp.hidden = window.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches ||
+    navigator.standalone === true;
 let installPrompt;
 window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     installPrompt = event;
     installButton.hidden = false;
+    installHelp.hidden = true;
 });
 installButton.addEventListener('click', async () => {
     if (!installPrompt) return;
     const prompt = installPrompt;
     installPrompt = null;
     installButton.hidden = true;
-    await prompt.prompt();
+    try {
+        await prompt.prompt();
+    } finally {
+        installHelp.hidden = window.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;
+    }
 });
-window.addEventListener('appinstalled', () => { installButton.hidden = true; });
+window.addEventListener('appinstalled', () => { installButton.hidden = installHelp.hidden = true; });
 
 const tvButton = document.getElementById('tv-mode');
 const isTelevision = /Android TV|Google TV|GoogleTV|Smart[- ]?TV|\bTV\b|AFT[A-Z0-9]+/i.test(navigator.userAgent);
