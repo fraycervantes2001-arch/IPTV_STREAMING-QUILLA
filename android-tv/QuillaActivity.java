@@ -1,6 +1,10 @@
 package com.quilla.iptv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.widget.FrameLayout;
+import android.widget.MediaController;
+import android.widget.VideoView;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -25,13 +29,18 @@ public final class QuillaActivity extends Activity {
         "quilla.webp", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "manifest.json"
     ));
     private WebView view;
+    private FrameLayout screen;
+    private VideoView player;
+    private boolean directPlaybackAccepted;
     private ValueCallback<Uri[]> chooser;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         view = new WebView(this);
         view.setBackgroundColor(0xff0a0d15);
-        setContentView(view);
+        screen = new FrameLayout(this);
+        screen.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screen);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -54,7 +63,14 @@ public final class QuillaActivity extends Activity {
                 }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
-                return !isLocal(request.getUrl());
+                Uri destination = request.getUrl();
+                if (request.isForMainFrame() && "quilla-play".equals(destination.getScheme()) &&
+                        "live".equals(destination.getHost()) && isLocal(Uri.parse(web.getUrl()))) {
+                    String source = destination.getQueryParameter("source");
+                    if (source != null) confirmDirectPlayback(Uri.parse(source));
+                    return true;
+                }
+                return !isLocal(destination);
             }
         });
         view.setWebChromeClient(new WebChromeClient() {
@@ -74,6 +90,54 @@ public final class QuillaActivity extends Activity {
             }
         });
         view.loadUrl("https://" + HOST + "/assets/index.html");
+    }
+
+    private void confirmDirectPlayback(Uri source) {
+        if (source.getHost() == null ||
+                !("https".equals(source.getScheme()) || "http".equals(source.getScheme()))) {
+            return;
+        }
+        if (directPlaybackAccepted) {
+            playDirect(source);
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Reproducción directa")
+            .setMessage("El proveedor puede enviar el video o los datos de acceso por HTTP sin cifrar. Continúa solo si aceptas ese riesgo para esta sesión.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Continuar", (dialog, option) -> {
+                directPlaybackAccepted = true;
+                playDirect(source);
+            }).show();
+    }
+
+    private void playDirect(Uri source) {
+        closeDirect();
+        player = new VideoView(this);
+        view.setVisibility(android.view.View.GONE);
+        screen.addView(player, new FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER));
+        MediaController controls = new MediaController(this);
+        player.setMediaController(controls);
+        player.setOnErrorListener((media, what, extra) -> {
+            closeDirect();
+            new AlertDialog.Builder(this)
+                .setTitle("No se pudo abrir el canal")
+                .setMessage("El reproductor de Android rechazó la transmisión. Código " + what + " / " + extra + ".")
+                .setPositiveButton("Volver al catálogo", null).show();
+            return true;
+        });
+        player.setVideoURI(source);
+        player.requestFocus();
+        player.start();
+    }
+
+    private void closeDirect() {
+        if (player == null) return;
+        player.stopPlayback();
+        screen.removeView(player);
+        player = null;
+        view.setVisibility(android.view.View.VISIBLE);
+        view.requestFocus();
     }
 
     private static boolean isLocal(Uri uri) {
@@ -99,6 +163,10 @@ public final class QuillaActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (player != null) {
+            closeDirect();
+            return;
+        }
         view.evaluateJavascript(
             "(() => { for (const id of ['player-overlay','series-modal-overlay']) {" +
             "const dialog=document.getElementById(id); if(dialog&&!dialog.hidden) {" +
@@ -107,6 +175,7 @@ public final class QuillaActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        closeDirect();
         view.evaluateJavascript("document.querySelector('video')?.pause()", null);
         super.onStop();
     }

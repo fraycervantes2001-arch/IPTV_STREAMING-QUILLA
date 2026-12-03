@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $area = Join-Path $env:LOCALAPPDATA 'QuillaAndroidBuild'
 $stage = Join-Path $area ('build-' + [guid]::NewGuid())
-$apk = Join-Path (Get-Location) 'android-tv/IPTV-Quilla-TV.apk'
+$apk = Join-Path (Get-Location) 'android-tv/IPTV-Quilla-TV-1.0.1.apk'
 foreach ($part in 'assets','classes','dex') { New-Item -ItemType Directory -Force "$stage/$part" | Out-Null }
 @'
 from pathlib import Path
@@ -22,6 +22,9 @@ for file in ('index.html','app.js','devices.js','styles.css','quilla.webp','icon
         (assets/file).write_bytes(text.read_bytes())
 p=assets/'app.js'
 s=p.read_text(encoding='utf-8')
+marker="    playStream(channel.streamUrl, title, { kind: 'live' });"
+assert s.count(marker)==1
+s=s.replace(marker, "    closePlayer();\n    location.href = 'quilla-play://live?source=' + encodeURIComponent(channel.streamUrl);")
 p.write_text(s.replace("if ('serviceWorker' in navigator)", "if ('serviceWorker' in navigator && location.hostname !== 'appassets.androidplatform.net')"),encoding='utf-8')
 p=assets/'devices.js'
 s=p.read_text(encoding='utf-8')

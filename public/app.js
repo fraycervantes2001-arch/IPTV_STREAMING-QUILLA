@@ -451,7 +451,11 @@
         : 'Sin vencimiento';
       $('#conn-pill').textContent = `XTREAM · ${name || user} · vence ${expiry}`;
 
-      await loadXtreamContent();
+      try {
+        await loadXtreamContent();
+      } finally {
+        showLoading(false);
+      }
       enterApp();
     } catch (err) {
       console.error(err);
@@ -469,7 +473,7 @@
 
     const [liveCats, liveStreams, vodCats, vodStreams, seriesCats, seriesList] = await Promise.all([
       fetchJson(`${base}&action=get_live_categories`),
-      fetchJson(`${base}&action=get_live_streams`),
+      fetchLiveStreams(`${base}&action=get_live_streams`),
       fetchJson(`${base}&action=get_vod_categories`),
       fetchJson(`${base}&action=get_vod_streams`),
       fetchJson(`${base}&action=get_series_categories`),
@@ -511,9 +515,28 @@
       })),
     ];
 
-    showLoading(false);
+    if (!state.items.length) {
+      throw new Error('El proveedor devolvió un catálogo vacío para esta cuenta.');
+    }
     renderSidebarCategories();
-    setActiveType('live');
+    setActiveType(liveStreams.length ? 'live' : (vodStreams?.length ? 'movie' : 'series'));
+  }
+
+  async function fetchLiveStreams(url) {
+    let response;
+    try {
+      response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+    } catch {
+      throw new Error('El servidor aceptó la cuenta, pero el navegador no pudo descargar los canales. Comprueba la conexión y consulta al proveedor por el acceso desde este sitio (CORS).');
+    }
+    if (!response.ok) {
+      throw new Error('El proveedor rechazó la consulta de canales (HTTP ' + response.status + ').');
+    }
+    const streams = await response.json().catch(() => null);
+    if (!Array.isArray(streams)) {
+      throw new Error('El proveedor devolvió una respuesta de canales que no es un catálogo válido.');
+    }
+    return streams;
   }
 
   async function fetchJson(url) {
@@ -1973,13 +1996,36 @@
       if (onReady) onReady();
     }, { once: true, signal });
     video.addEventListener('error', () => {
-      showPlaybackFailure('Se interrumpió la reproducción. Revisa la conexión e intenta de nuevo.');
+      const code = video.error?.code;
+      const messages = {
+        2: 'El navegador perdió la conexión con la transmisión.',
+        3: 'El navegador recibió el video, pero no pudo decodificarlo.',
+        4: 'El navegador no pudo abrir la fuente de video. El formato o el acceso a la transmisión pueden ser incompatibles.'
+      };
+      showPlaybackFailure(messages[code] || 'No se pudo iniciar el video.');
     }, { once: true, signal });
     video.src = url;
     video.play().catch(() => {});
   }
 
-  function playHls(url, resumeFrom, fatalMessage) {
+  function describeHlsError(data) {
+    const code = data.response?.code || data.networkDetails?.status;
+    if (Number.isInteger(code) && code >= 400 && code <= 599) {
+      return 'El servidor de video respondió HTTP ' + code + '.';
+    }
+    if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+      return 'El navegador recibió la transmisión, pero no pudo reproducir su formato.';
+    }
+    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+      const resource = /^(manifest|level|audioTrack|subtitleTrack)/i.test(data.details || '')
+        ? 'la lista de video' : 'un segmento de video';
+      return 'El navegador no pudo descargar ' + resource +
+        '. Puede ser un bloqueo del proveedor (CORS), una redirección a HTTP o un fallo de red.';
+    }
+    return 'No se pudo reproducir la transmisión HLS.';
+  }
+
+  function playHls(url, resumeFrom) {
     const hls = new Hls({ maxBufferLength: 30 });
     state.hls = hls;
     const { signal } = playbackAttempt.controller;
@@ -2001,7 +2047,7 @@
       video.play().catch(() => {});
     });
     hls.on(Hls.Events.ERROR, (_evt, data) => {
-      if (!signal.aborted && data.fatal) showPlaybackFailure(fatalMessage);
+      if (!signal.aborted && data.fatal) showPlaybackFailure(describeHlsError(data));
     });
     video.addEventListener('loadedmetadata', () => {
       if (resumeFrom > 0 && resumeFrom < video.duration) video.currentTime = resumeFrom;
@@ -2051,7 +2097,7 @@
     playbackAttempt = { url, title, meta, isVod, position: resumeFrom, controller: new AbortController() };
 
     if (url.includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
-      playHls(url, resumeFrom, 'Se interrumpió la reproducción. Revisa la conexión e intenta de nuevo.');
+      playHls(url, resumeFrom);
     } else {
       startNativePlayback(url, resumeFrom, () => { if (isVod) watchAudioSupport(url); });
     }

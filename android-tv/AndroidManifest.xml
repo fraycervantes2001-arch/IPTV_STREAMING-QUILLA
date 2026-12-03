@@ -1,10 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.quilla.iptv" android:versionCode="1" android:versionName="1.0.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.quilla.iptv" android:versionCode="2" android:versionName="1.0.1">
   <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-feature android:name="android.software.leanback" android:required="false" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <application android:label="IPTV Quilla" android:icon="@drawable/quilla_icon" android:banner="@drawable/quilla_banner"
-      android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+      android:allowBackup="false" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar">
     <activity android:name=".QuillaActivity" android:exported="true" android:label="IPTV Quilla" android:icon="@drawable/quilla_icon" android:banner="@drawable/quilla_banner">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
