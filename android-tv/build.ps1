@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $area = Join-Path $env:LOCALAPPDATA 'QuillaAndroidBuild'
 $stage = Join-Path $area ('build-' + [guid]::NewGuid())
-$apk = Join-Path (Get-Location) 'android-tv/IPTV-Quilla-TV-1.0.2.apk'
+$apk = Join-Path (Get-Location) 'android-tv/IPTV-Quilla-TV-1.0.3.apk'
 foreach ($part in 'assets','classes','dex') { New-Item -ItemType Directory -Force "$stage/$part" | Out-Null }
 @'
 from pathlib import Path
@@ -25,6 +25,16 @@ s=p.read_text(encoding='utf-8')
 marker="    playStream(channel.streamUrl, title, { kind: 'live' });"
 assert s.count(marker)==1
 s=s.replace(marker, "    closePlayer();\n    location.href = 'quilla-play://live?source=' + encodeURIComponent(channel.streamUrl);")
+s=s.replace("  function changeLiveChannel(direction) {", """  window.openNativeChannelGuide = () => {
+    if (!liveChannel) return;
+    openPlayerShell(liveChannel.name);
+    const overlay = $('#player-overlay');
+    overlay.classList.add('native-guide-only');
+    showPlayerStatus(false);
+    setQuickMenu(true, true);
+  };
+  function changeLiveChannel(direction) {""")
+s=s.replace("    $('#player-overlay').hidden = true;", "    $('#player-overlay').classList.remove('native-guide-only');\n    $('#player-overlay').hidden = true;")
 p.write_text(s.replace("if ('serviceWorker' in navigator)", "if ('serviceWorker' in navigator && location.hostname !== 'appassets.androidplatform.net')"),encoding='utf-8')
 p=assets/'devices.js'
 s=p.read_text(encoding='utf-8')

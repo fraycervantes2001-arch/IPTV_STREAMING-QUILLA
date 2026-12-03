@@ -3,6 +3,8 @@ package com.quilla.iptv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.widget.FrameLayout;
+import android.widget.Button;
+import android.view.Gravity;
 import android.widget.MediaController;
 import android.widget.VideoView;
 import android.content.ActivityNotFoundException;
@@ -31,6 +33,7 @@ public final class QuillaActivity extends Activity {
     private WebView view;
     private FrameLayout screen;
     private VideoView player;
+    private Button channelGuide;
     private boolean directPlaybackAccepted;
     private ValueCallback<Uri[]> chooser;
 
@@ -116,6 +119,16 @@ public final class QuillaActivity extends Activity {
         player = new VideoView(this);
         view.setVisibility(android.view.View.GONE);
         screen.addView(player, new FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER));
+        channelGuide = new Button(this);
+        channelGuide.setText("Guía de canales");
+        FrameLayout.LayoutParams guideLayout = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        int margin = Math.round(16 * getResources().getDisplayMetrics().density);
+        guideLayout.setMargins(margin, margin, margin, margin);
+        screen.addView(channelGuide, guideLayout);
+        channelGuide.setOnClickListener(button -> {
+            closeDirect();
+            view.evaluateJavascript("window.openNativeChannelGuide?.()", null);
+        });
         MediaController controls = new MediaController(this);
         player.setMediaController(controls);
         player.setOnErrorListener((media, what, extra) -> {
@@ -127,7 +140,7 @@ public final class QuillaActivity extends Activity {
             return true;
         });
         player.setVideoURI(source);
-        player.requestFocus();
+        channelGuide.requestFocus();
         player.start();
     }
 
@@ -135,6 +148,8 @@ public final class QuillaActivity extends Activity {
         if (player == null) return;
         player.stopPlayback();
         screen.removeView(player);
+        screen.removeView(channelGuide);
+        channelGuide = null;
         player = null;
         view.setVisibility(android.view.View.VISIBLE);
         view.requestFocus();

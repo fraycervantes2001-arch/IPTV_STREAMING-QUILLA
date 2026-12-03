@@ -1003,3 +1003,11 @@ max-width:
 .channel-guide__pages { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
 .channel-guide__pages button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 600px) { .personal-start { grid-template-columns: 1fr; gap: .4rem; } .personal-start button { min-height: 54px; } }
+
+.native-guide-only .player-shell { display: block; max-width: 550px; }
+.native-guide-only .player-shell__video-wrap,
+.native-guide-only .player-shell__volume-boost,
+.native-guide-only .player-shell__header #player-cinema,
+.native-guide-only .player-shell > .player-controls:not(.player-quick-panel),
+.native-guide-only #player-play-pause { display: none; }
+.native-guide-only .channel-guide__list { max-height: 52vh; }

@@ -1852,7 +1852,10 @@
     (open ? (liveChannel && activeChannel ? activeChannel : playPause) : quickToggle).focus();
   }
 
-  quickToggle.addEventListener('click', () => setQuickMenu(quickPanel.hidden, true));
+  quickToggle.addEventListener('click', () => {
+    if ($('#player-overlay').classList.contains('native-guide-only')) closePlayer();
+    else setQuickMenu(quickPanel.hidden, true);
+  });
   quickPanel.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault();
