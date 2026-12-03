@@ -1220,6 +1220,22 @@
     renderGrid();
   }
 
+  const appearanceOptions = ['density', 'text', 'accent'];
+  for (const option of appearanceOptions) {
+    const select = $('#appearance-' + option);
+    const key = 'quilla-appearance-' + option;
+    try {
+      const stored = localStorage.getItem(key);
+      if (Array.from(select.options).some(item => item.value === stored)) select.value = stored;
+    } catch {}
+    document.body.dataset[option] = select.value;
+    select.addEventListener('change', () => {
+      document.body.dataset[option] = select.value;
+      try { localStorage.setItem(key, select.value); } catch {}
+      if (!screenApp.hidden && option !== 'accent') renderGrid();
+    });
+  }
+
   const settingsToggle = $('#settings-toggle');
   const settingsPanel = $('#app-settings');
 

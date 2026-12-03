@@ -180,6 +180,18 @@
           <option value="10">10 segundos</option><option value="30">30 segundos</option>
         </select></label>
       </div>
+      <fieldset class="appearance-settings">
+        <legend>Interfaz</legend>
+        <label>Tarjetas <select id="appearance-density">
+          <option value="normal">Estándar</option><option value="compact">Compactas</option><option value="large">Grandes</option>
+        </select></label>
+        <label>Texto <select id="appearance-text">
+          <option value="normal">Estándar</option><option value="large">Grande</option><option value="extra">Muy grande</option>
+        </select></label>
+        <label>Color de selección <select id="appearance-accent">
+          <option value="purple">Violeta</option><option value="cyan">Celeste</option><option value="amber">Ámbar</option><option value="mint">Menta</option>
+        </select></label>
+      </fieldset>
       <form id="parental-form" class="parental-form">
         <label for="parental-pin">PIN de control parental</label>
         <input id="parental-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="off" aria-describedby="parental-state">
