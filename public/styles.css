@@ -983,3 +983,9 @@ max-width:
 .download-tv { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: .55rem; margin: .65rem 0; min-height: 44px; border: 1px solid var(--line); border-radius: .7rem; color: var(--ink); text-align: center; text-decoration: none; font-size: .85rem; }
 .download-tv img { width: 32px; height: 32px; border-radius: .3rem; }
 .download-tv:hover { border-color: var(--cyan); }
+
+.settings-toggle { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.35rem; }
+.settings-toggle[aria-expanded="true"] { color: #101624; background: var(--grad-brand); }
+.app-settings { padding: 1rem clamp(.65rem,3vw,1.5rem); border-bottom: 1px solid var(--line); }
+.app-settings h2 { margin: 0 .55rem .4rem; font-size: 1rem; }
+.app-settings .parental-form { border-top: 1px solid var(--line); margin-top: .35rem; }

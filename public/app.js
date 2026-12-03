@@ -1220,6 +1220,23 @@
     renderGrid();
   }
 
+  const settingsToggle = $('#settings-toggle');
+  const settingsPanel = $('#app-settings');
+
+  function showSettings(open) {
+    settingsPanel.hidden = !open;
+    settingsToggle.setAttribute('aria-expanded', String(open));
+    (open ? $('#settings-tv') : settingsToggle).focus();
+  }
+
+  settingsToggle.addEventListener('click', () => showSettings(settingsPanel.hidden));
+  settingsPanel.addEventListener('keydown', event => {
+    if (event.key === 'Escape' || event.key === 'BrowserBack' || event.key === 'GoBack') {
+      event.preventDefault();
+      showSettings(false);
+    }
+  });
+
   const parentalForm = $('#parental-form');
   const parentalPin = $('#parental-pin');
   const parentalStatus = $('#parental-state');
@@ -2155,6 +2172,8 @@
   }
 
   function resetToLogin() {
+    settingsPanel.hidden = true;
+    settingsToggle.setAttribute('aria-expanded', 'false');
     closePlayer();
     liveChannel = lastLiveChannel = null;
     closeSeriesModal();

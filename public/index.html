@@ -159,6 +159,7 @@
 
       <div class="topbar__actions">
         <span class="conn-pill" id="conn-pill">—</span>
+        <button type="button" class="icon-btn settings-toggle" id="settings-toggle" aria-label="Configuración" title="Configuración" aria-expanded="false" aria-controls="app-settings">⚙</button>
         <button class="icon-btn" id="btn-logout" title="Cambiar conexión">Salir</button>
         <button class="icon-btn" id="switch-account">
 
@@ -168,8 +169,8 @@
       </div>
     </header>
 
-    <details class="app-settings">
-      <summary>Configuración</summary>
+    <section class="app-settings" id="app-settings" aria-labelledby="settings-title" hidden>
+      <h2 id="settings-title">Configuración</h2>
       <div class="app-settings__options">
         <label>Modo TV <select id="settings-tv">
           <option value="auto">Automático</option><option value="on">Activado</option><option value="off">Desactivado</option>
@@ -185,7 +186,7 @@
         <button type="submit" id="parental-action">Activar bloqueo</button>
         <p id="parental-state" role="status">Usa de 4 a 8 dígitos para ocultar contenido marcado como adulto.</p>
       </form>
-    </details>
+    </section>
     <div class="app-body">
       <nav class="sidebar" id="sidebar" aria-label="Categorías">
         <div class="sidebar__section sidebar__primary">
