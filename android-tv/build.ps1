@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $area = Join-Path $env:LOCALAPPDATA 'QuillaAndroidBuild'
 $stage = Join-Path $area ('build-' + [guid]::NewGuid())
-$apk = Join-Path (Get-Location) 'android-tv/IPTV-Quilla-TV-1.0.3.apk'
+$apk = Join-Path (Get-Location) 'android-tv/IPTV-Quilla-TV-1.0.4.apk'
 foreach ($part in 'assets','classes','dex') { New-Item -ItemType Directory -Force "$stage/$part" | Out-Null }
 @'
 from pathlib import Path
