@@ -989,3 +989,17 @@ max-width:
 .app-settings { padding: 1rem clamp(.65rem,3vw,1.5rem); border-bottom: 1px solid var(--line); }
 .app-settings h2 { margin: 0 .55rem .4rem; font-size: 1rem; }
 .app-settings .parental-form { border-top: 1px solid var(--line); margin-top: .35rem; }
+
+.personal-start { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .7rem; margin-bottom: 1rem; }
+.personal-start button { min-height: 70px; padding: .75rem; background: var(--bg-elev); color: var(--ink); border: 1px solid var(--line); border-radius: .75rem; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.personal-start button:disabled { cursor: default; }
+.personal-start span,.channel-guide__row small { display: block; margin-top: .25rem; color: var(--ink-dim); font-size: .8rem; }
+.channel-guide { flex-basis: 100%; min-width: 0; }
+.channel-guide h3 { margin: 0 0 .5rem; font-size: .9rem; }
+.channel-guide__list { display: grid; gap: .35rem; max-height: min(38vh,24rem); overflow: auto; padding: .25rem; }
+.player-controls .channel-guide__row { display: flex; align-items: center; gap: .65rem; text-align: left; overflow-wrap: anywhere; }
+.channel-guide__row img { width: 2rem; height: 2rem; object-fit: contain; flex: none; }
+.player-controls .channel-guide__row[aria-current="true"] { border-color: #bbaaee; background: #30385c; }
+.channel-guide__pages { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+.channel-guide__pages button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 600px) { .personal-start { grid-template-columns: 1fr; gap: .4rem; } .personal-start button { min-height: 54px; } }

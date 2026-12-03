@@ -204,8 +204,13 @@
       </nav>
 
       <section class="content">
+        <nav class="personal-start" aria-label="Tu biblioteca">
+          <button type="button" id="home-last-channel" disabled><strong>Último canal</strong><span id="home-last-name">Reproduce un canal para retomarlo aquí</span></button>
+          <button type="button" data-home-type="favorites"><strong>Favoritos</strong><span>Tus canales y títulos guardados</span></button>
+          <button type="button" data-home-type="continue"><strong>Continuar viendo</strong><span>Retoma una película o un episodio</span></button>
+        </nav>
         <div class="content__header">
-          <h2 id="content-title">Canales en vivo</h2>
+          <h2 id="content-title" tabindex="-1">Canales en vivo</h2>
           <span class="content__count" id="content-count"></span>
         </div>
         <div class="channel-grid" id="channel-grid">
@@ -294,8 +299,14 @@
           <button type="button" id="player-retry" hidden>Reintentar</button>
         </div>
         <div id="player-quick-panel" class="player-controls player-quick-panel" hidden>
-          <label id="player-channel-picker" hidden>Canales de esta categoría <select id="player-channel-list"></select></label>
-          <button type="button" id="player-channel-play" hidden>Ver canal</button>
+          <section id="player-channel-picker" class="channel-guide" aria-labelledby="player-guide-title" hidden>
+            <h3 id="player-guide-title">Canales de esta categoría</h3>
+            <div id="player-channel-list" class="channel-guide__list"></div>
+            <div class="channel-guide__pages">
+              <button type="button" id="player-guide-prev">Anterior</button>
+              <button type="button" id="player-guide-next">Siguiente</button>
+            </div>
+          </section>
           <button type="button" id="player-channel-last" hidden>Último canal</button>
           <button type="button" id="player-backward" hidden>Retroceder 10 s</button>
           <button type="button" id="player-play-pause">Pausar</button>

@@ -1367,6 +1367,7 @@
   const titleByType = { recent: 'Vistos recientemente', live: 'Canales en vivo', movie: 'Películas', series: 'Series', favorites: 'Favoritos', continue: 'Continuar viendo' };
 
   function renderGrid() {
+    updateHomeChannel();
     const empty = $('#empty-state');
 
     let list;
@@ -1742,7 +1743,10 @@
   const quickPanel = $('#player-quick-panel');
   const channelPicker = $('#player-channel-picker');
   const channelList = $('#player-channel-list');
-  const channelPlay = $('#player-channel-play');
+  const guidePrev = $('#player-guide-prev');
+  const guideNext = $('#player-guide-next');
+  const guidePageSize = 50;
+  let guidePage = 0;
   const lastChannelButton = $('#player-channel-last');
   let liveChannel = null;
   let lastLiveChannel = null;
@@ -1753,38 +1757,105 @@
       (!categories || !adultItem(item, categories)));
   }
 
+  const homeLastButton = $('#home-last-channel');
+  let homeChannel = null;
+
+  function updateHomeChannel() {
+    const channels = new Map();
+    const categories = parentalHash ? adultCategoryIds() : null;
+    for (const item of state.items) {
+      if (item.type === 'live' && (!categories || !adultItem(item, categories))) channels.set(recentId(item), item);
+    }
+    homeChannel = readRecent().map(id => channels.get(id)).find(Boolean) || null;
+    homeLastButton.disabled = !homeChannel;
+    $('#home-last-name').textContent = homeChannel?.name || 'Reproduce un canal para retomarlo aquí';
+  }
+
+  homeLastButton.addEventListener('click', () => {
+    if (!homeChannel) return;
+    openPlayerShell(homeChannel.name);
+    playLiveChannel(homeChannel);
+  });
+  $$('[data-home-type]').forEach(button => button.addEventListener('click', () => {
+    state.searchTerm = '';
+    $('#search-input').value = '';
+    setActiveType(button.dataset.homeType);
+    $('#content-title').focus();
+  }));
+
+  function renderChannelGuide(channels) {
+    const start = guidePage * guidePageSize;
+    const rows = channels.slice(start, start + guidePageSize).map(channel => {
+      const current = channel.streamUrl === liveChannel.streamUrl;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'channel-guide__row';
+      if (current) button.setAttribute('aria-current', 'true');
+      if (channel.logo) {
+        const logo = document.createElement('img');
+        logo.src = channel.logo;
+        logo.alt = '';
+        logo.loading = 'lazy';
+        logo.referrerPolicy = 'no-referrer';
+        button.appendChild(logo);
+      }
+      const text = document.createElement('span');
+      text.textContent = channel.name;
+      const program = epgCache.get(channel.streamId)?.now?.title;
+      if (program) {
+        const detail = document.createElement('small');
+        detail.textContent = program;
+        text.appendChild(detail);
+      }
+      button.appendChild(text);
+      button.addEventListener('click', () => {
+        setQuickMenu(false, true);
+        playLiveChannel(channel);
+      });
+      return button;
+    });
+    channelList.replaceChildren(...rows);
+    guidePrev.disabled = guidePage === 0;
+    guideNext.disabled = start + guidePageSize >= channels.length;
+    channelList.scrollTop = 0;
+  }
+
+  function changeGuidePage(direction) {
+    guidePage += direction;
+    renderChannelGuide(categoryChannels());
+    channelList.querySelector('button')?.focus();
+  }
+
+  guidePrev.addEventListener('click', () => changeGuidePage(-1));
+  guideNext.addEventListener('click', () => changeGuidePage(1));
+
   function syncQuickMenu() {
     $('#player-overlay').classList.toggle('with-channel-guide', !quickPanel.hidden && Boolean(liveChannel));
     quickToggle.textContent = quickPanel.hidden
       ? (liveChannel ? 'Canales y controles' : 'Controles')
       : 'Ocultar controles';
-    channelPicker.hidden = channelPlay.hidden = !liveChannel;
+    channelPicker.hidden = !liveChannel;
     lastChannelButton.hidden = !liveChannel || !lastLiveChannel;
     if (quickPanel.hidden || !liveChannel) return;
-    channelList.replaceChildren(...categoryChannels().map((channel, index) =>
-      new Option(channel.name, String(index), false, channel.streamUrl === liveChannel.streamUrl)
-    ));
-    channelPlay.disabled = channelList.selectedIndex < 0;
+    const channels = categoryChannels();
+    const currentIndex = channels.findIndex(channel => channel.streamUrl === liveChannel.streamUrl);
+    guidePage = Math.floor(Math.max(0, currentIndex) / guidePageSize);
+    renderChannelGuide(channels);
   }
 
   function setQuickMenu(open, moveFocus = false) {
     quickPanel.hidden = !open;
     quickToggle.setAttribute('aria-expanded', String(open));
     syncQuickMenu();
-    if (moveFocus) (open ? (liveChannel ? channelList : playPause) : quickToggle).focus();
+    if (!moveFocus) return;
+    const activeChannel = channelList.querySelector('[aria-current="true"]') || channelList.querySelector('button');
+    (open ? (liveChannel && activeChannel ? activeChannel : playPause) : quickToggle).focus();
   }
 
   quickToggle.addEventListener('click', () => setQuickMenu(quickPanel.hidden, true));
   quickPanel.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      setQuickMenu(false, true);
-    }
-  });
-  channelPlay.addEventListener('click', () => {
-    const channel = categoryChannels()[channelList.selectedIndex];
-    if (channel) {
-      playLiveChannel(channel);
       setQuickMenu(false, true);
     }
   });
@@ -1819,6 +1890,7 @@
     if (liveChannel && liveChannel.streamUrl !== channel.streamUrl) lastLiveChannel = liveChannel;
     liveChannel = channel;
     rememberPlayed(channel);
+    updateHomeChannel();
     const epg = epgCache.get(channel.streamId);
     const title = epg?.now?.title ? channel.name + ' — ' + epg.now.title : channel.name;
     showPlayerStatus(true, 'Conectando con el canal...');

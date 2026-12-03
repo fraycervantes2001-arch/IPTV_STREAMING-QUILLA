@@ -1,4 +1,4 @@
-const CACHE = "quilla-v18";
+const CACHE = "quilla-v19";
 
 /* Rutas relativas al scope del service worker: funcionan tanto si la app
    vive en la raíz del dominio como si vive en una subcarpeta. */
